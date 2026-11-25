@@ -150,6 +150,10 @@
     <None Include="Assets\Shaders\FragmentShader.glsl" />
     <None Include="Assets\Shaders\VertexShader.glsl" />
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Assets\ObjLoader\ObjLoader.hpp" />
+    <ClInclude Include="Assets\ObjLoader\tiny_obj_loader.h" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

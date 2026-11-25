@@ -10,12 +10,18 @@
 #include <string>
 #include <fstream>
 #include <sstream>
-#include <cmath>
+
+#include "Assets/ObjLoader/ObjLoader.hpp"
+
+#define STB_IMAGE_IMPLEMENTATION
+#include "Assets/Textures/stb_image.h"
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow* window);
 std::string LoadShader(const char* aPath);
+unsigned int LoadTexture(const char* path);
 void checkGlError(const std::string& context);
+void renderObj(const std::string& name, glm::vec3 pos, glm::vec3 scale, glm::vec3 color, GLuint shaderProgram, GLuint textureID);
 
 bool isPerspective = true;
 bool spacePressedLastFrame = false;
@@ -49,6 +55,8 @@ int main(void)
     checkGlError("Init GLAD");
 
     glEnable(GL_DEPTH_TEST);
+
+    ObjLoader::currentLoaderMode = ObjLoader::LoaderMode::Standard;
 
     std::string vertexCode = LoadShader("Assets/Shaders/VertexShader.glsl");
     std::string fragmentCode = LoadShader("Assets/Shaders/FragmentShader.glsl");
@@ -93,149 +101,25 @@ int main(void)
     glDeleteShader(fragmentShader);
     checkGlError("Shader Setup");
 
-    float cubeVertices[] = {
-		// positions          // colors
-        -0.3f, -0.3f, -0.3f,  1.0f, 0.0f, 0.0f,
-         0.3f, -0.3f, -0.3f,  0.0f, 1.0f, 0.0f,
-         0.3f,  0.3f, -0.3f,  0.0f, 0.0f, 1.0f,
-        -0.3f,  0.3f, -0.3f,  1.0f, 1.0f, 0.0f,
-        -0.3f, -0.3f,  0.3f,  1.0f, 0.0f, 1.0f,
-         0.3f, -0.3f,  0.3f,  0.0f, 1.0f, 1.0f,
-         0.3f,  0.3f,  0.3f,  0.5f, 0.5f, 0.5f,
-        -0.3f,  0.3f,  0.3f,  1.0f, 0.5f, 0.0f
-    };
-    unsigned int cubeIndices[] = {
-        0, 1, 2,  2, 3, 0,
-        4, 5, 6,  6, 7, 4,
-        0, 4, 7,  7, 3, 0,
-        1, 5, 6,  6, 2, 1,
-        3, 2, 6,  6, 7, 3,
-        0, 1, 5,  5, 4, 0
+    unsigned int defaultTex = LoadTexture("Assets/Textures/Texture1.jpg");
+
+    std::string objects[5] = {
+		"Assets/Models/Monkey.obj",
+        "Assets/Models/Bike.obj",
+        "Assets/Models/Cone.obj",
+        "Assets/Models/StreetLight.obj",
+		"Assets/Models/Tree.obj",
     };
 
-    unsigned int cubeVBO, cubeVAO, cubeEBO;
-    glGenVertexArrays(1, &cubeVAO);
-    glGenBuffers(1, &cubeVBO);
-    glGenBuffers(1, &cubeEBO);
+    std::cout << "Active Loader Mode: " << (ObjLoader::currentLoaderMode == ObjLoader::LoaderMode::Standard ? "Standard" : "Alternative") << std::endl;
 
-    glBindVertexArray(cubeVAO);
-
-    glBindBuffer(GL_ARRAY_BUFFER, cubeVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(cubeVertices), cubeVertices, GL_STATIC_DRAW);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, cubeEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(cubeIndices), cubeIndices, GL_STATIC_DRAW);
-
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
-    glEnableVertexAttribArray(1);
-
-    std::vector<float> sphereVertices;
-	std::vector<unsigned int> sphereIndices;
-    int sectorCount = 12;
-	int stackCount = 12;
-	float radius = 0.35f;
-
-	for (int i = 0; i <= stackCount; ++i) {
-		float stackAngle = glm::pi<float>() / 2 - i * glm::pi<float>() / stackCount;
-		float xy = radius * cosf(stackAngle);
-		float z = radius * sinf(stackAngle);
-
-		for (int j = 0; j <= sectorCount; ++j) {
-			float sectorAngle = j * 2 * glm::pi<float>() / sectorCount;
-			float x = xy * cosf(sectorAngle);
-			float y = xy * sinf(sectorAngle);
-
-			sphereVertices.push_back(x);
-			sphereVertices.push_back(y);
-			sphereVertices.push_back(z);
-
-            sphereVertices.push_back((x / radius + 1.0f) * 0.5f);
-            sphereVertices.push_back((y / radius + 1.0f) * 0.5f);
-            sphereVertices.push_back(0.8f);
-		}
-	}
-
-    for (int i = 0; i < stackCount; ++i) {
-		int k1 = i * (sectorCount + 1);
-		int k2 = k1 + sectorCount + 1;
-
-        for (int j = 0; j < sectorCount; ++j, ++k1, ++k2) {
-            if (i != 0) {
-                sphereIndices.push_back(k1);
-                sphereIndices.push_back(k2);
-                sphereIndices.push_back(k1 + 1);
-            }
-            if (i != stackCount - 1) {
-                sphereIndices.push_back(k1 + 1);
-                sphereIndices.push_back(k2);
-                sphereIndices.push_back(k2 + 1);
-            }
-        }
+    for (int i = 0; i < 5; i++) {
+		ObjLoader::LoadModel(objects[i]);
     }
 
-    unsigned int sphereVBO, sphereVAO, sphereEBO;
-    glGenVertexArrays(1, &sphereVAO);
-    glGenBuffers(1, &sphereVBO);
-    glGenBuffers(1, &sphereEBO);
-
-    glBindVertexArray(sphereVAO);
-
-    glBindBuffer(GL_ARRAY_BUFFER, sphereVBO);
-    glBufferData(GL_ARRAY_BUFFER, sphereVertices.size() * sizeof(float), sphereVertices.data(), GL_STATIC_DRAW);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sphereEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sphereIndices.size() * sizeof(unsigned int), sphereIndices.data(), GL_STATIC_DRAW);
-
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
-    glEnableVertexAttribArray(1);
-
-	float pyramidVertices[] = {
-        // Positions          // Colors
-         0.3f, 0.0f, -0.3f,   0.2f, 1.0f, 0.2f,
-         0.3f, 0.0f,  0.3f,   0.2f, 0.2f, 1.0f,
-        -0.3f, 0.0f,  0.3f,   1.0f, 1.0f, 0.2f,
-         0.0f, 0.6f,  0.0f,   1.0f, 0.5f, 1.0f
-	};
-
-    unsigned int pyramidIndices[] = {
-        0, 1, 2,
-        0, 3, 2,
-        2, 3, 1,
-        1, 0, 3,
-    };
-
-    unsigned int pyramidVBO, pyramidVAO, pyramidEBO;
-    glGenVertexArrays(1, &pyramidVAO);
-    glGenBuffers(1, &pyramidVBO);
-    glGenBuffers(1, &pyramidEBO);
-
-    glBindVertexArray(pyramidVAO);
-
-    glBindBuffer(GL_ARRAY_BUFFER, pyramidVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(pyramidVertices), pyramidVertices, GL_STATIC_DRAW);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pyramidEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(pyramidIndices), pyramidIndices, GL_STATIC_DRAW);
-
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
-    glEnableVertexAttribArray(1);
-
-    glBindVertexArray(0);
-    checkGlError("Buffer Setups");
-
     GLint projLoc = glGetUniformLocation(shaderProgram, "projection");
-    GLint timeLoc = glGetUniformLocation(shaderProgram, "uTime");
-    GLint objTypeLoc = glGetUniformLocation(shaderProgram, "uObjectType");
-    GLint basePosLoc = glGetUniformLocation(shaderProgram, "uBasePosition");
+	GLint lightDirLoc = glGetUniformLocation(shaderProgram, "uLightDir");
+    GLint viewLoc = glGetUniformLocation(shaderProgram, "view");
 
     while (!glfwWindowShouldClose(window)) {
 		processInput(window);
@@ -243,56 +127,29 @@ int main(void)
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        glUseProgram(shaderProgram);
-
-		float currentTime = static_cast<float>(glfwGetTime());
-        glUniform1f(timeLoc, currentTime);
+        glm::mat4 view = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -1.0f, -4.5f));
 
         glm::mat4 projection(1.0f);
         if (isPerspective) {
 			projection = glm::perspective(glm::radians(45.0f), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 100.0f);
-			projection = glm::translate(projection, glm::vec3(0.0f, 0.0f, -4.5f));
         }
         else {
 			projection = glm::ortho(-2.0f, 2.0f, -1.5f, 1.5f, 0.1f, 100.0f);
-			projection = glm::translate(projection, glm::vec3(0.0f, 0.0f, -4.5f));
         }
 
+        glUseProgram(shaderProgram);
+
         glUniformMatrix4fv(projLoc, 1, GL_FALSE, glm::value_ptr(projection));
+        glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
 
-        glBindVertexArray(cubeVAO);
+		glUniform3f(lightDirLoc, -0.5f, -1.0f, -0.3f);
 
-        glUniform1i(objTypeLoc, 0);
-        glUniform3f(basePosLoc, -1.2f, 0.6f, 0.0f);
-        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
-
-        glUniform1i(objTypeLoc, 1);
-        glUniform3f(basePosLoc, -1.2f, -0.6f, 0.0f);
-        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
-
-
-        glBindVertexArray(sphereVAO);
-
-        glUniform1i(objTypeLoc, 2);
-        glUniform3f(basePosLoc, 0.0f, 0.6f, 0.0f);
-        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(sphereIndices.size()), GL_UNSIGNED_INT, 0);
-
-        glUniform1i(objTypeLoc, 3);
-        glUniform3f(basePosLoc, 0.0f, -0.6f, 0.0f);
-        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(sphereIndices.size()), GL_UNSIGNED_INT, 0);
-
-
-		glBindVertexArray(pyramidVAO);
-
-        glUniform1i(objTypeLoc, 4);
-        glUniform3f(basePosLoc, 1.2f, 0.3f, 0.0f);
-        glDrawElements(GL_TRIANGLES, 18, GL_UNSIGNED_INT, 0);
-
-        glUniform1i(objTypeLoc, 5);
-        glUniform3f(basePosLoc, 1.2f, -0.9f, 0.0f);
-        glDrawElements(GL_TRIANGLES, 18, GL_UNSIGNED_INT, 0);
-
-        glBindVertexArray(0);
+        renderObj("Assets/Models/Monkey.obj",      glm::vec3(-1.5f,  0.8f, 0.0f), glm::vec3(0.5f),   glm::vec3(1.0f, 0.4f, 0.4f), shaderProgram, defaultTex);
+        renderObj("Assets/Models/Monkey.obj",      glm::vec3(-1.5f,  1.6f, 0.0f), glm::vec3(0.3f),   glm::vec3(0.4f, 0.8f, 1.0f), shaderProgram, defaultTex);
+        renderObj("Assets/Models/Bike.obj",        glm::vec3( 0.0f,  0.8f, 0.0f), glm::vec3(0.005f), glm::vec3(0.4f, 1.0f, 0.4f), shaderProgram, defaultTex);
+        renderObj("Assets/Models/Cone.obj",        glm::vec3( 1.5f,  0.8f, 0.0f), glm::vec3(0.005f), glm::vec3(0.4f, 0.4f, 1.0f), shaderProgram, defaultTex);
+        renderObj("Assets/Models/StreetLight.obj", glm::vec3(-0.8f, -0.8f, 0.0f), glm::vec3(0.001f), glm::vec3(1.0f, 1.0f, 0.4f), shaderProgram, defaultTex);
+        renderObj("Assets/Models/Tree.obj",        glm::vec3( 0.8f, -0.8f, 0.0f), glm::vec3(0.001f), glm::vec3(1.0f, 0.4f, 1.0f), shaderProgram, defaultTex);
 
         checkGlError("Render Loop");
 
@@ -300,22 +157,36 @@ int main(void)
         glfwPollEvents();
     }
 
-    glDeleteVertexArrays(1, &cubeVAO);
-    glDeleteBuffers(1, &cubeVBO);
-    glDeleteBuffers(1, &cubeEBO);
-
-    glDeleteVertexArrays(1, &sphereVAO);
-    glDeleteBuffers(1, &sphereVBO);
-    glDeleteBuffers(1, &sphereEBO);
-
-    glDeleteVertexArrays(1, &pyramidVAO);
-    glDeleteBuffers(1, &pyramidVBO);
-    glDeleteBuffers(1, &pyramidEBO);
-
-    glDeleteProgram(shaderProgram);
-
     glfwTerminate();
     return 0;
+}
+
+void renderObj(const std::string& name, glm::vec3 pos, glm::vec3 scale, glm::vec3 color, GLuint shaderProgram, GLuint textureID)
+{
+	Mesh& mesh = ObjLoader::LoadModel(name);
+
+	if (!mesh.isLoaded || mesh.VAO == 0) {
+		std::cerr << "[Render] Mesh not loaded: " << name << std::endl;
+		return;
+	}
+
+    GLint modelLoc = glGetUniformLocation(shaderProgram, "model");
+    GLint objColorLoc = glGetUniformLocation(shaderProgram, "uColor");
+
+	glm::mat4 model(1.0f);
+	model = glm::translate(model, pos);
+	model = glm::scale(model, scale);
+	
+	glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+	glUniform3f(objColorLoc, color.r, color.g, color.b);
+
+	glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, textureID);
+	glUniform1i(glGetUniformLocation(shaderProgram, "texture1"), 0);
+
+    glBindVertexArray(mesh.VAO);
+	glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
+	glBindVertexArray(0);
 }
 
 void processInput(GLFWwindow* window)
@@ -358,4 +229,42 @@ std::string LoadShader(const char* aPath)
     shaderCode = shaderStream.str();
 
     return shaderCode;
+}
+
+unsigned int LoadTexture(const char* path)
+{
+    unsigned int textureID;
+    glGenTextures(1, &textureID);
+
+    int width, height, nrChannels;
+    stbi_set_flip_vertically_on_load(true);
+    unsigned char* data = stbi_load(path, &width, &height, &nrChannels, 0);
+
+    if (data) {
+        GLenum format = GL_RGB;
+        if (nrChannels == 1)
+            format = GL_RED;
+        else if (nrChannels == 3)
+            format = GL_RGB;
+        else if (nrChannels == 4)
+            format = GL_RGBA;
+
+        glBindTexture(GL_TEXTURE_2D, textureID);
+        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
+        glGenerateMipmap(GL_TEXTURE_2D);
+
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+        stbi_image_free(data);
+        std::cout << "[Texture] Loaded successfully: " << path << std::endl;
+    }
+    else {
+        std::cout << "[Texture] Failed to load texture at path: " << path << std::endl;
+        stbi_image_free(data);
+    }
+
+    return textureID;
 }

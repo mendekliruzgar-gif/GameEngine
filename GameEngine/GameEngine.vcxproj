@@ -153,6 +153,12 @@
   <ItemGroup>
     <ClInclude Include="Assets\ObjLoader\ObjLoader.hpp" />
     <ClInclude Include="Assets\ObjLoader\tiny_obj_loader.h" />
+    <ClInclude Include="Engine\Camera.h" />
+    <ClInclude Include="Engine\GameRenderer.h" />
+    <ClInclude Include="Engine\GameLogic.h" />
+    <ClInclude Include="Engine\InputSystem.h" />
+    <ClInclude Include="Engine\Scene.h" />
+    <ClInclude Include="Engine\SceneParser.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

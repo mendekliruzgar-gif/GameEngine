@@ -1,0 +1,8 @@
+SCENE_NAME Scene3
+P1_START 0.0 3.0 8.0 -90.0 -10.0
+P2_START 3.0 3.0 8.0 -90.0 -10.0
+GOAL 0.0 4.0 -9.0
+OBJECT Assets/Models/Tree.obj -3.5 -0.8 1.0 0.002 0.002 0.002 0.3 0.9 0.5
+OBJECT Assets/Models/Tree.obj 3.5 -0.8 -2.0 0.002 0.002 0.002 0.3 0.9 0.5
+OBJECT Assets/Models/StreetLight.obj 0.0 -0.8 -4.0 0.002 0.002 0.002 1.0 0.9 0.5
+OBJECT Assets/Models/Monkey.obj 0.0 2.5 -4.0 0.4 0.4 0.4 0.9 0.5 1.0

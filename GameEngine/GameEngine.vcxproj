@@ -151,14 +151,16 @@
     <None Include="Assets\Shaders\VertexShader.glsl" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Assets\ObjLoader\ObjLoader.hpp" />
-    <ClInclude Include="Assets\ObjLoader\tiny_obj_loader.h" />
-    <ClInclude Include="Engine\Camera.h" />
-    <ClInclude Include="Engine\GameRenderer.h" />
-    <ClInclude Include="Engine\GameLogic.h" />
-    <ClInclude Include="Engine\InputSystem.h" />
-    <ClInclude Include="Engine\Scene.h" />
-    <ClInclude Include="Engine\SceneParser.h" />
+    <ClInclude Include="Engine\Core\Camera.h" />
+    <ClInclude Include="Engine\Core\Components.h" />
+    <ClInclude Include="Engine\Core\ECS.h" />
+    <ClInclude Include="Engine\Input\InputSystem.h" />
+    <ClInclude Include="Engine\Logic\GameLogic.h" />
+    <ClInclude Include="Engine\Render\GameRenderer.h" />
+    <ClInclude Include="Engine\Resources\MeshManager.h" />
+    <ClInclude Include="Engine\Resources\TextureManager.h" />
+    <ClInclude Include="Engine\Scene\Scene.h" />
+    <ClInclude Include="Engine\Scene\SceneParser.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

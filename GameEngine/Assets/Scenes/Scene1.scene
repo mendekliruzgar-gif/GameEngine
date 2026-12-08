@@ -1,8 +1,46 @@
 SCENE_NAME Scene1
-P1_START -2.0 1.2 5.0 -90.0 0.0
-P2_START 2.0 1.2 5.0 -90.0 0.0
 GOAL 0.0 2.0 -6.0
-OBJECT Assets/Models/Monkey.obj -2.5 0.5 0.0 0.5 0.5 0.5 1.0 0.4 0.4
-OBJECT Assets/Models/Monkey.obj 2.5 0.5 0.0 0.5 0.5 0.5 0.4 0.8 1.0
-OBJECT Assets/Models/StreetLight.obj -4.0 -0.8 -2.0 0.0015 0.0015 0.0015 1.0 1.0 0.4
-OBJECT Assets/Models/Tree.obj 4.0 -0.8 -3.0 0.0015 0.0015 0.0015 0.4 1.0 0.4
+
+ENTITY
+TAG Player1
+POSITION -2.0 1.2 5.0 0.0 -90.0 0.0 0.35 0.35 0.35
+MESH Monkey.obj 0.95 0.35 0.35
+TEXTURE Texture1.jpg
+PLAYER 0 -90.0 0.0 5.0
+END_ENTITY
+
+ENTITY
+TAG Player2
+POSITION 2.0 1.2 5.0 0.0 -90.0 0.0 0.35 0.35 0.35
+MESH Monkey.obj 0.35 0.65 1.0
+TEXTURE Texture1.jpg
+PLAYER 1 -90.0 0.0 5.0
+END_ENTITY
+
+ENTITY
+TAG Monkey_01
+POSITION -2.5 0.5 0.0 0.0 0.0 0.0 0.5 0.5 0.5
+MESH Monkey.obj 1.0 0.4 0.4
+TEXTURE Texture1.jpg
+END_ENTITY
+
+ENTITY
+TAG Monkey_02
+POSITION 2.5 0.5 0.0 0.0 0.0 0.0 0.5 0.5 0.5
+MESH Monkey.obj 0.4 0.8 1.0
+TEXTURE Texture1.jpg
+END_ENTITY
+
+ENTITY
+TAG StreetLight_01
+POSITION -4.0 -0.8 -2.0 0.0 0.0 0.0 0.0015 0.0015 0.0015
+MESH StreetLight.obj 1.0 1.0 0.4
+TEXTURE Texture1.jpg
+END_ENTITY
+
+ENTITY
+TAG Tree_01
+POSITION 4.0 -0.8 -3.0 0.0 0.0 0.0 0.0015 0.0015 0.0015
+MESH Tree.obj 0.4 1.0 0.4
+TEXTURE Texture1.jpg
+END_ENTITY

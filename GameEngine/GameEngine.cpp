@@ -1,282 +1,334 @@
 #include <glad/glad.h>
 #include <glfw3.h>
-
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
-
 #include <iostream>
 #include <vector>
 #include <string>
-#include <fstream>
-#include <sstream>
-
-#include "Assets/ObjLoader/ObjLoader.hpp"
-#include "Engine/InputSystem.h"
-#include "Engine/SceneParser.h"
-#include "Engine/GameLogic.h"
-#include "Engine/GameRenderer.h"
-
 #define STB_IMAGE_IMPLEMENTATION
-#include "Assets/Textures/stb_image.h"
+#include "Engine/Resources/TextureManager.h"
+#include "Engine/Resources/MeshManager.h"
+#include "Engine/Core/ECS.h"
+#include "Engine/Core/Components.h"
+#include "Engine/Input/InputSystem.h"
+#include "Engine/Scene/Scene.h"
+#include "Engine/Scene/SceneParser.h"
+#include "Engine/Logic/GameLogic.h"
+#include "Engine/Render/GameRenderer.h"
 
-void framebuffer_size_callback(GLFWwindow* window, int width, int height);
-std::string LoadShader(const char* aPath);
-unsigned int LoadTexture(const char* path);
-void checkGlError(const std::string& context);
+namespace
+{
+    unsigned int gWindowWidth = 800;
+    unsigned int gWindowHeight = 600;
 
-unsigned int SCR_WIDTH = 800;
-unsigned int SCR_HEIGHT = 600;
+    void FramebufferSizeCallback(
+        GLFWwindow* window, 
+        int width, 
+        int height)
+    {
+        (void)window;
+        if (width < 0 
+         || height < 0)
+        {
+            std::cerr << "[Main] Warning: FramebufferSizeCallback received negative size ("
+                      << width 
+                      << "x" 
+                      << height 
+                      << ")" 
+                      << std::endl;
+            return;
+        }
+        gWindowWidth = static_cast<unsigned int>(width);
+        gWindowHeight = static_cast<unsigned int>(height);
+        glViewport(0, 0, width, height);
+        std::cout << "[Main] Window resized: " 
+                  << gWindowWidth 
+                  << "x" 
+                  << gWindowHeight
+                  << std::endl;
+    }
+
+    void CheckGlError(
+        const std::string& context)
+    {
+        GLenum err = GL_NO_ERROR;
+        int errorCount = 0;
+        while ((err = glGetError()) != GL_NO_ERROR)
+        {
+            ++errorCount;
+            std::cerr << "[GLCheck] OpenGL Error in '" 
+                     << context
+                     << "' (#" 
+                     << errorCount 
+                     << "): code 0x"
+                     << std::hex 
+                     << err 
+                     << std::dec 
+                     << std::endl;
+        }
+        if (errorCount > 0)
+        {
+            std::cerr << "[GLCheck] Context '" 
+                      << context 
+                      << "' reported "
+                      << errorCount 
+                      << " OpenGL error(s)" 
+                      << std::endl;
+        }
+    }
+
+    GLFWwindow* InitializeWindowAndGL()
+    {
+        std::cout << "[Main] Initializing GLFW" 
+                  << std::endl;
+        if (!glfwInit())
+        {
+            std::cerr << "[Main] ERROR: glfwInit() failed!" 
+                      << std::endl;
+            return nullptr;
+        }
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_DEPTH_BITS, 24);
+        GLFWwindow* window = glfwCreateWindow(
+            static_cast<int>(gWindowWidth),
+            static_cast<int>(gWindowHeight),
+            "Game Engine",
+            nullptr,
+            nullptr);
+        if (!window)
+        {
+            std::cerr << "[Main] ERROR: glfwCreateWindow() failed ("
+                      << gWindowWidth 
+                      << "x" 
+                      << gWindowHeight 
+                      << ")" 
+                      << std::endl;
+            glfwTerminate();
+            return nullptr;
+        }
+        glfwMakeContextCurrent(window);
+        glfwSetFramebufferSizeCallback(window, FramebufferSizeCallback);
+        std::cout << "[Main] GLFW window created and context bound ("
+                  << gWindowWidth 
+                  << "x" 
+                  << gWindowHeight 
+                  << ")" 
+                  << std::endl;
+        if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
+        {
+            std::cerr << "[Main] ERROR: gladLoadGLLoader() failed!" 
+                      << std::endl;
+            glfwDestroyWindow(window);
+            glfwTerminate();
+            return nullptr;
+        }
+        std::cout << "[Main] GLAD loaded OpenGL successfully. Vendor: "
+                  << (glGetString(GL_VENDOR) 
+                      ? reinterpret_cast<const char*>(glGetString(GL_VENDOR)) 
+                      : "unknown")
+                  << " | Renderer: "
+                  << (glGetString(GL_RENDERER) 
+                      ? reinterpret_cast<const char*>(glGetString(GL_RENDERER)) 
+                      : "unknown")
+                  << " | Version: "
+                  << (glGetString(GL_VERSION) 
+                      ? reinterpret_cast<const char*>(glGetString(GL_VERSION)) 
+                      : "unknown")
+                  << std::endl;
+        CheckGlError("Init GLAD");
+        glEnable(GL_DEPTH_TEST);
+        CheckGlError("Enable Depth Test");
+        return window;
+    }
+
+    void PreloadModels()
+    {
+        const std::vector<std::string> models =
+        {
+            "Monkey.obj",
+            "Bike.obj",
+            "Cone.obj",
+            "StreetLight.obj",
+            "Tree.obj"
+        };
+        std::cout << "[Main] Preloading " 
+                  << models.size() 
+                  << " models" 
+                  << std::endl;
+        for (const auto& modelName : models)
+        {
+            std::cout << "[Main] Requesting preload for model: '" 
+                      << modelName 
+                      << "'"
+                      << std::endl;
+            ObjLoader::LoadModel(modelName);
+        }
+        std::cout << "[Main] Model preloading finished" 
+                  << std::endl;
+    }
+
+    void LoadScenesIntoState(
+        GameSimulationState& simState)
+    {
+        const std::vector<std::string> scenePaths =
+        {
+            "Scene1.scene",
+            "Scene2.scene",
+            "Scene3.scene"
+        };
+
+        std::cout << "[Main] Loading " 
+                  << scenePaths.size() 
+                  << " scene files" 
+                  << std::endl;
+        for (const auto& path : scenePaths)
+        {
+            SceneData loadedScene{};
+            if (SceneParser::ParseSceneFile(path, loadedScene))
+            {
+                simState.scenes.push_back(loadedScene);
+                std::cout << "[Main] Registered scene '" 
+                          << loadedScene.name
+                          << "' (total loaded scenes: " 
+                          << simState.scenes.size() 
+                          << ")"
+                          << std::endl;
+            }
+            else
+            {
+                std::cerr << "[Main] Warning: Failed to parse scene file '" 
+                          << path
+                          << "', skipping" 
+                          << std::endl;
+            }
+        }
+        if (!simState.scenes.empty())
+        {
+            std::cout << "[Main] Activating initial scene at index 0" 
+                      << std::endl;
+            SwitchToScene(simState, 0);
+        }
+        else
+        {
+            std::cerr << "[Main] ERROR: No scenes were loaded into GameSimulationState!"
+                      << std::endl;
+        }
+    }
+
+    void ShutdownEngine(
+        GLuint shaderProgram, 
+        GLuint defaultTexture, 
+        GLFWwindow* window)
+    {
+        std::cout << "[Main] Starting engine shutdown sequence" 
+                  << std::endl;
+        EntityManager::GetEntityManager().DestroyAllEntities();
+        TextureManager::ClearCache();
+        ObjLoader::ClearCache();
+        if (defaultTexture != 0)
+        {
+            std::cout << "[Main] Deleting default texture ID: " 
+                      << defaultTexture 
+                      << std::endl;
+            glDeleteTextures(1, &defaultTexture);
+        }
+        else
+        {
+            std::cerr << "[Main] Warning: defaultTexture ID was 0 during shutdown"
+                      << std::endl;
+        }
+        if (shaderProgram != 0)
+        {
+            std::cout << "[Main] Deleting shader program ID: " 
+                      << shaderProgram 
+                      << std::endl;
+            glDeleteProgram(shaderProgram);
+        }
+        else
+        {
+            std::cerr << "[Main] Warning: shaderProgram ID was 0 during shutdown"
+                      << std::endl;
+        }
+        CheckGlError("Shutdown GL Cleanup");
+        if (window)
+        {
+            std::cout << "[Main] Destroying GLFW window and terminating GLFW" 
+                      << std::endl;
+            glfwDestroyWindow(window);
+        }
+        glfwTerminate();
+        std::cout << "[Main] Engine shutdown complete." 
+                  << std::endl;
+    }
+}
 
 int main(void)
 {
-    if (!glfwInit()) 
+    std::cout << "[Main] GameEngine Boot" 
+              << std::endl;
+    GLFWwindow* window = InitializeWindowAndGL();
+    if (!window)
     {
+        std::cerr << "[Main] FATAL: Window/OpenGL initialization failed. Exiting."
+                  << std::endl;
         return -1;
     }
-
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_DEPTH_BITS, 24);
-
-    GLFWwindow* window;
-    window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "Game Engine", NULL, NULL);
-    if (!window) 
+    GLuint shaderProgram = CreateShaderProgram(
+        "Assets/Shaders/VertexShader.glsl",
+        "Assets/Shaders/FragmentShader.glsl");
+    if (shaderProgram == 0)
     {
-        glfwTerminate();
-        return -1;
-    }
-
-    glfwMakeContextCurrent(window);
-    glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
-
-    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) 
-    {
-        return -1;
-    }
-
-    checkGlError("Init GLAD");
-    glEnable(GL_DEPTH_TEST);
-
-    ObjLoader::currentLoaderMode = ObjLoader::LoaderMode::Standard;
-
-    std::string vertexCode = LoadShader("Assets/Shaders/VertexShader.glsl");
-    std::string fragmentCode = LoadShader("Assets/Shaders/FragmentShader.glsl");
-
-    const char* vertexShaderSource = vertexCode.c_str();
-    const char* fragmentShaderSource = fragmentCode.c_str();
-
-    unsigned int vertexShader;
-    vertexShader = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vertexShader, 1, &vertexShaderSource, NULL);
-    glCompileShader(vertexShader);
-    int success;
-    char infoLog[512];
-    glGetShaderiv(vertexShader, GL_COMPILE_STATUS, &success);
-    if (!success) 
-    {
-        glGetShaderInfoLog(vertexShader, 512, NULL, infoLog);
-        std::cout << "ERROR::SHADER::VERTEX::COMPILATION_FAILED\n" 
-                  << infoLog 
+        std::cerr << "[Main] ERROR: Shader program creation failed; continuing with program ID 0"
                   << std::endl;
     }
-
-    unsigned int fragmentShader;
-	fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fragmentShader, 1, &fragmentShaderSource, NULL);
-    glCompileShader(fragmentShader);
-    glGetShaderiv(fragmentShader, GL_COMPILE_STATUS, &success);
-    if (!success) 
+    CheckGlError("Shader Setup");
+    GLuint defaultTex = TextureManager::LoadTexture("Texture1.jpg");
+    if (defaultTex == 0)
     {
-        glGetShaderInfoLog(fragmentShader, 512, NULL, infoLog);
-        std::cout << "ERROR::SHADER::FRAGMENT::COMPILATION_FAILED\n" 
-                  << infoLog 
+        std::cerr << "[Main] Warning: Failed to load default texture 'Texture1.jpg'"
                   << std::endl;
     }
-
-    unsigned int shaderProgram;
-	shaderProgram = glCreateProgram();
-    glAttachShader(shaderProgram, vertexShader);
-    glAttachShader(shaderProgram, fragmentShader);
-    glLinkProgram(shaderProgram);
-    glGetProgramiv(shaderProgram, GL_LINK_STATUS, &success);
-    if (!success) 
-    {
-        glGetProgramInfoLog(shaderProgram, 512, NULL, infoLog);
-        std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" 
-                  << infoLog 
-                  << std::endl;
-    }
-
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
-    checkGlError("Shader Setup");
-
-    unsigned int defaultTex = LoadTexture("Assets/Textures/Texture1.jpg");
-
-    std::string objects[5] = 
-    {
-		"Assets/Models/Monkey.obj",
-        "Assets/Models/Bike.obj",
-        "Assets/Models/Cone.obj",
-        "Assets/Models/StreetLight.obj",
-		"Assets/Models/Tree.obj",
-    };
-
-    for (int i = 0; i < 5; i++) 
-    {
-		ObjLoader::LoadModel(objects[i]);
-    }
-
+    CheckGlError("Default Texture Load");
+    PreloadModels();
+    CheckGlError("Model Preload");
     GameSimulationState simState{};
-    std::vector<std::string> scenePaths = 
-    {
-        "Assets/Scenes/Scene1.scene",
-        "Assets/Scenes/Scene2.scene",
-        "Assets/Scenes/Scene3.scene"
-    };
-
-    for (const auto& path : scenePaths) 
-    {
-        SceneData loadedScene{};
-        if (ParseSceneFile(path, loadedScene)) 
-        {
-            simState.scenes.push_back(loadedScene);
-        }
-    }
-
-    if (!simState.scenes.empty()) 
-    {
-        SwitchToScene(simState, 0);
-    }
-
+    simState.defaultTexture = defaultTex;
+    LoadScenesIntoState(simState);
+    CheckGlError("Initial Scene Instantiation");
     InputEdgeState inputEdge{};
     double lastFrameTime = glfwGetTime();
-
-    while (!glfwWindowShouldClose(window)) 
+    unsigned long long frameIndex = 0;
+    std::cout << "[Main] Entering main simulation loop" 
+              << std::endl;
+    while (!glfwWindowShouldClose(window))
     {
+        ++frameIndex;
         double currentTime = glfwGetTime();
         float deltaTime = static_cast<float>(currentTime - lastFrameTime);
         lastFrameTime = currentTime;
-
+        std::cout << "\n[Main] Frame #" 
+            << frameIndex
+            << " | time = " 
+            << currentTime
+            << " | delta time = " 
+            << deltaTime
+            << std::endl;
         FrameInput frameInput = PollFrameInput(window, inputEdge, simState.splitScreenEnabled);
-        if (frameInput.quit) 
+        if (frameInput.quit)
         {
+            std::cout << "[Main] Quit flag set; signaling GLFW window close" 
+                      << std::endl;
             glfwSetWindowShouldClose(window, true);
         }
-
         UpdateSimulation(simState, frameInput, deltaTime);
-
-        RenderConfig renderCfg{ shaderProgram, defaultTex, SCR_WIDTH, SCR_HEIGHT };
+        RenderConfig renderCfg{ shaderProgram, defaultTex, gWindowWidth, gWindowHeight };
         RenderGameFrame(simState, renderCfg);
-
-        checkGlError("Render Loop");
-
+        CheckGlError("Render Loop");
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
 
-    ObjLoader::ClearCache();
-    glDeleteTextures(1, &defaultTex);
-    glDeleteProgram(shaderProgram);
-
-    glfwTerminate();
+    std::cout << "[Main] Exited main loop after " << frameIndex << " frames" << std::endl;
+    ShutdownEngine(shaderProgram, defaultTex, window);
     return 0;
-}
-
-void framebuffer_size_callback(
-    GLFWwindow* window, 
-    int width, 
-    int height)
-{
-    SCR_WIDTH = static_cast<unsigned int>(width);
-    SCR_HEIGHT = static_cast<unsigned int>(height);
-    glViewport(0, 0, width, height);
-}
-
-void checkGlError(
-    const std::string& context)
-{
-    GLenum err;
-    while ((err = glGetError()) != GL_NO_ERROR) 
-    {
-        std::cout << "OpenGL Error (" 
-                  << context 
-                  << "): code" 
-                  << err 
-                  << std::endl;
-    }
-}
-
-std::string LoadShader(
-    const char* aPath)
-{
-    std::string shaderCode;
-    std::ifstream shaderFile(aPath);
-
-    if (!shaderFile.is_open()) 
-    {
-        std::cerr << "ERROR::SHADER::FILE_NOT_SUCCESSFULLY_READ: "
-                  << aPath
-                  << std::endl;
-        return "";
-    }
-    std::stringstream shaderStream;
-    shaderStream << shaderFile.rdbuf();
-
-    shaderFile.close();
-    shaderCode = shaderStream.str();
-
-    return shaderCode;
-}
-
-unsigned int LoadTexture(
-    const char* path)
-{
-    unsigned int textureID;
-    glGenTextures(1, &textureID);
-
-    int width, height, nrChannels;
-    stbi_set_flip_vertically_on_load(true);
-    unsigned char* data = stbi_load(path, &width, &height, &nrChannels, 0);
-
-    if (data) 
-    {
-        GLenum format = GL_RGB;
-        if (nrChannels == 1 )
-        {
-            format = GL_RED;
-        }
-        else if (nrChannels == 3) 
-        {
-            format = GL_RGB;
-        }
-        else if (nrChannels == 4) 
-        {
-            format = GL_RGBA;
-        }
-
-        glBindTexture(GL_TEXTURE_2D, textureID);
-        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
-        glGenerateMipmap(GL_TEXTURE_2D);
-
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-        stbi_image_free(data);
-        std::cout << "[Texture] Loaded successfully: " 
-                  << path 
-                  << std::endl;
-    }
-    else 
-    {
-        std::cout << "[Texture] Failed to load texture at path: " 
-                  << path 
-                  << std::endl;
-    }
-
-    return textureID;
 }
